@@ -1,763 +1,371 @@
-# PHOTON — 4-Sprint Folder-Wise Development & File Responsibility Plan
+# TEAM PHOTON — SPRINT 3: TECHNICAL DEPENDENCIES, FOLDER STRUCTURE & FILE-BY-FILE IMPLEMENTATION BLUEPRINT
 
-**Project:** EPAM PHOTON  
-**Purpose:** One clear repository plan showing what belongs to each sprint, which folders/files are introduced, what every important file does, and what the team should implement now in Sprint 1.
-
----
-
-## 1. Architecture decisions
-
-This plan follows the uploaded `PHOTON_Repository_Structure.md` and the previously agreed implementation direction:
-
-- Keep **one modular Python backend**. Do not split it into microservices for these sprints.
-- Keep the browser demo inside `backend/app/static/` and serve it with the backend.
-- Use **NetworkX `DiGraph`** for the Sprint 1 dependency graph unless the project formally changes this decision.
-- Keep one approved, canonical scenario dataset at `data/raw/scenario_dataset.json`.
-- Keep graph construction, disruption simulation, recovery optimization, and audit functionality in separate modules.
-- Build only the files required for the current sprint. The later-sprint folders below are planned additions, not a reason to create empty files now.
-- Preserve the backend framework and working entry point already present in the repository. Do not migrate Flask/FastAPI or replace a working application without team approval and tests.
-
-### Important distinction: target structure vs current implementation
-
-The folder tree in this document is the **target development structure**. The uploaded repository structure describes the intended architecture; it does not prove that every listed file has already been created or implemented. Before creating a file, check the repository and reuse or extend an existing equivalent. Do not create duplicate modules just because a suggested path differs from the current implementation.
+> **Project:** RE:Flow — Proactive Supply-Chain Decision, Ripple & Recovery Intelligence System  
+> **Duration:** 14 Days | **Team Size:** 12 Members (4 Feature Groups) | **Priority:** Recovery Action Engine (`P0`) first; PostgreSQL + CSV/XLSX Import (`P1`) in parallel  
+> **Regression Guard (Must Not Break):** Sprint 2 `SUP-01` 8-hour benchmark (`PART-05` stockout at `8.0h`, `ORD-01` & `ORD-02` breached, `ΔT = +3.0h FEASIBLE`, `< 25 ms`)
 
 ---
 
-## 2. Four-sprint roadmap at a glance
+## 1. Team-to-Team Dependency Analysis
 
-| Sprint | Name | Main outcome | Main folders |
+### 1.1 The 4 Feature Groups
+
+| Group | Focus Area | Members |
+|---|---|---|
+| **Team 1 — Supply Network & Data Foundation** | PostgreSQL schema, CSV/XLSX parsing, validation & NetworkX graph refresh | Soumya, Divyanshu, Aadee |
+| **Team 2 — Recovery & Optimization (`P0`)** | OR-Tools optimization, business feasibility constraints & ranking | Mishti, Kanak, Sonal |
+| **Team 3 — Backend Integration & Frontend** | FastAPI routes/orchestration, Recovery UI & File Import UI | Ansh, Preetam, Deep |
+| **Team 4 — QA, Testing & Delivery** | Recovery tests, import/DB tests, E2E flow & Sprint 2 regression | Anushka, Shanu, Sumit |
+
+### 1.2 Inter-Team Dependency Graph
+
+```text
+                       ┌──────────────────────────────────────────┐
+                       │ Sprint 2 Baseline (Already in Repo)      │
+                       │ simulation/engine.py, graph/builder.py   │
+                       └────────────────────┬─────────────────────┘
+                                            │ simulation/ripple context
+                                            ▼
+┌─────────────────────────────────┐    ┌─────────────────────────────────────────┐
+│ TEAM 1: Data & Graph Foundation │    │ TEAM 2: Recovery Action Engine (P0)     │
+│                                 │    │                                         │
+│ Divyanshu (CSV/XLSX Parser)     │    │ Mishti (OR-Tools Model & Candidates)    │
+│    │ normalized records         │    │    ▲                        │           │
+│    ▼                            │    │    │ feasibility rules      │ candidate │
+│ Aadee (Validator + NX Graph) ───┼────┼────┴─► Kanak (Feasibility)  │ options   │
+│    ▲              │             │    │           │ reason codes    ▼           │
+│    │ schema/tx    │ committed   │    │           └──────────────► Sonal        │
+│    │ contract     ▼ data        │    │                          (Ranking)      │
+│ Soumya (PostgreSQL + Repos)     │    └────────────────────┬────────────────────┘
+└────────┬────────────────────────┘                         │
+         │                                                  │
+         │ DB repos + import parser/validator/graph         │ recovery orchestrator
+         ▼                                                  ▼
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ TEAM 3: Backend API & Frontend Integration                                     │
+│                                                                                │
+│   Ansh (FastAPI: /api/import/* + /api/recovery/* + ImportService/RecoverySvc)  │
+│      ├──► Preetam (Next.js Recovery Dashboard UI — consumes Recovery API)      │
+│      └──► Deep    (Next.js CSV/XLSX Import UI — consumes Import API)           │
+└────────┬────────────────────────┬─────────────────────────┬────────────────────┘
+         │                        │                         │
+         ▼                        ▼                         ▼
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ TEAM 4: QA, Integration, E2E & Release Verification                            │
+│                                                                                │
+│   Shanu   ◄── Tests Team 1 (DB, Parser, Validator) + Deep/Ansh Import Flow     │
+│   Anushka ◄── Tests Team 2 (OR-Tools, Feasibility, Ranking) + Ansh Recovery API│
+│   Sumit   ◄── Tests Full E2E (Team 1 → Team 3 → Team 2 → UI + S2 Benchmark)    │
+└────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.3 Critical Cross-Team Handoffs & Mock Strategy (Days 1–2 Contract Freeze)
+
+| Upstream → Downstream | What Must Be Handed Off | Blocking Impact if Late | Parallel Workaround (Days 1–6) |
 |---|---|---|---|
-| **Sprint 1** | Supply Chain Graph & Scenario Generator | Load the scenario, build and validate the directed graph, trace downstream dependencies, expose APIs and a basic browser demo. | `data/`, `models/`, `schemas/`, `graph/`, `validation/`, `services/`, `api/`, `benchmarks/`, `static/`, `tests/` |
-| **Sprint 2** | Ripple Simulation & Intervention Window | Apply disruptions, propagate their effects through the existing graph, identify affected orders and calculate intervention windows. | `models/`, `schemas/`, `simulation/`, `services/`, `api/`, `tests/` |
-| **Sprint 3** | OR-Tools Recovery Action Engine | Generate feasible recovery actions and rank/optimize them under cost, time and capacity constraints. | `models/`, `schemas/`, `optimization/`, `services/`, `api/`, `tests/` |
-| **Sprint 4** | Operational Control Tower & Audit Dossier | Present operational status and recommendations, support human approval, and maintain a persistent audit trail. | `models/`, `schemas/`, `audit/`, `services/`, `api/`, `static/`, `tests/` |
-
-### Dependency between sprints
-
-```text
-SPRINT 1                         SPRINT 2
-Canonical data                   Existing validated graph
-      ↓                                  ↓
-Graph + BFS + validation  ───→  Disruption simulation
-      ↓                                  ↓
-Graph / traversal APIs              Ripple impact + intervention window
-      │                                  │
-      └──────────────────┬───────────────┘
-                         ↓
-                    SPRINT 3
-              OR-Tools recovery engine
-                         ↓
-                    SPRINT 4
-           Control tower + approvals + audit
-```
-
-Sprint 2 reuses the graph and traversal foundations from Sprint 1. Sprint 3 consumes disruption/impact information from Sprint 2. Sprint 4 integrates the outputs of the earlier sprints into an operational workflow.
+| **Team 1 (Soumya) → Team 3 (Ansh)** | PostgreSQL ERD, entity schemas, repository interfaces & transaction boundary | Blocks real DB persistence in `ImportService` & `RecoveryService` | Ansh codes against abstract repository interface / in-memory mock repos until Day 5 |
+| **Team 1 (Divyanshu) → Team 1 (Aadee) & Team 4 (Shanu)** | Approved CSV/XLSX sheet headers & normalized Python dict/Pydantic record shape | Blocks import validator & test fixtures | Freeze minimum MVP sheet columns by Day 2; share sample CSV/XLSX fixture |
+| **Team 1 (Aadee) → Team 3 (Ansh) & Team 2 (Kanak/Mishti)** | Preview payload contract (blocking errors vs warnings) + `GraphService` refresh contract | Blocks `/api/import/{id}/execute` graph refresh & recovery reading imported graph | Only commit-verified data updates NetworkX; Team 2 runs on Sprint 2 canonical JSON + recovery fixtures |
+| **Team 2 (Kanak) → Team 2 (Mishti)** | Material, supplier capacity, lead-time & deadline constraint rule functions + reason codes | Blocks solver feasibility enforcement | Mishti models constraints with stub feasibility rules on Days 3–7; plugs Kanak's interface on Day 9 |
+| **Team 2 (Mishti + Kanak) → Team 2 (Sonal)** | Structured candidate option schema (cost, delivery delta, feasibility flag, reason codes) | Blocks ranking normalization & rationale output | Sonal builds ranking engine using mock option payloads on Days 4–7 |
+| **Team 2 (Sonal/Mishti/Kanak) → Team 3 (Ansh)** | Recovery orchestrator callable (`recommend_recovery(...)`) returning Pydantic output | Blocks `/api/recovery/*` wiring | Ansh exposes `/api/recovery/*` routes returning agreed mock JSON on Day 2 for Preetam |
+| **Team 3 (Ansh) → Team 3 (Preetam & Deep)** | OpenAPI schemas & endpoint URLs for `/api/import/*` and `/api/recovery/*` | Blocks real frontend integration | Preetam and Deep develop UI flows against mock JSON starting Day 3 |
+| **Teams 1, 2, 3 → Team 4 (Anushka, Shanu, Sumit)** | Working endpoints, sample workbooks & deterministic fixtures | Blocks integrated E2E testing | Team 4 builds pytest test harnesses, CSV/XLSX bad-file matrices & fixtures starting Day 1 |
 
 ---
 
-# 3. Sprint 1 — Supply Chain Graph & Scenario Generator
+## 2. New Folders to Create
 
-<sub>Current development focus</sub>
+> [!IMPORTANT]
+> Use **`backend/app/imports/`** (plural) — **not** `backend/app/import/`, because `import` is a reserved Python keyword and cannot be imported as a module! Likewise on the Next.js side, use `frontend/src/features/imports/` for the feature module while keeping the URL route as `/import`.
 
-## 3.1 Sprint 1 objective
-
-Build the foundation of PHOTON's supply-chain dependency engine:
-
-1. Read the approved scenario dataset.
-2. Normalize and validate the input data.
-3. Represent suppliers, BOM parts, finished products and customer orders.
-4. Build a directed NetworkX graph.
-5. Trace downstream dependencies from a selected node/supplier using the agreed traversal algorithm (BFS where specified).
-6. Expose graph, traversal and validation through backend APIs.
-7. Show the graph/scenario and traversal result in the static browser demo.
-8. Test correctness and measure performance.
-
-### Sprint 1 baseline scenario
-
-The repository plan specifies this baseline:
-
-- 2 suppliers
-- 5 BOM parts
-- 2 finished products
-- 10 customer orders
-- **19 nodes and 21 directed edges**
-
-Required relationship directions:
-
-| Relationship | Direction | Meaning |
-|---|---|---|
-| `SUPPLIES` | Supplier → BOM Part | A supplier provides a component/part. |
-| `USED_IN` | BOM Part → Finished Product | A part is used to manufacture a product. |
-| `FULFILLS` | Finished Product → Customer Order | A finished product fulfils an order. |
-
-Use the approved dataset for exact IDs, relationships, quantities, attributes and deadlines. Do not invent missing links or values.
-
-## 3.2 Sprint 1 folder tree — create/use now
-
+### 2.1 Backend Folders to Create
 ```text
-PHOTON/
-│
-├── backend/
-│   ├── app/
-│   │   ├── core/
-│   │   │   ├── config.py
-│   │   │   ├── constants.py
-│   │   │   └── exceptions.py
-│   │   │
-│   │   ├── api/
-│   │   │   ├── router.py
-│   │   │   └── routes/
-│   │   │       ├── health.py
-│   │   │       ├── graph.py
-│   │   │       ├── traversal.py
-│   │   │       ├── validation.py
-│   │   │       └── benchmarks.py
-│   │   │
-│   │   ├── models/
-│   │   │   ├── nodes.py
-│   │   │   ├── edges.py
-│   │   │   └── graph.py
-│   │   │
-│   │   ├── schemas/
-│   │   │   ├── graph.py
-│   │   │   ├── traversal.py
-│   │   │   └── validation.py
-│   │   │
-│   │   ├── data/
-│   │   │   ├── loader.py
-│   │   │   ├── normalizer.py
-│   │   │   └── repository.py
-│   │   │
-│   │   ├── graph/
-│   │   │   ├── schema.py
-│   │   │   ├── builder.py
-│   │   │   ├── traversal.py
-│   │   │   └── operations.py
-│   │   │
-│   │   ├── validation/
-│   │   │   ├── graph_validator.py
-│   │   │   ├── schema_validator.py
-│   │   │   └── edge_validator.py
-│   │   │
-│   │   ├── services/
-│   │   │   ├── graph_service.py
-│   │   │   ├── traversal_service.py
-│   │   │   ├── validation_service.py
-│   │   │   └── benchmark_service.py
-│   │   │
-│   │   ├── benchmarks/
-│   │   │   ├── benchmark_graph.py
-│   │   │   ├── benchmark_traversal.py
-│   │   │   └── benchmark_results.py
-│   │   │
-│   │   ├── static/
-│   │   │   ├── sprint-1-demo.html
-│   │   │   ├── css/
-│   │   │   │   └── sprint-1-demo.css
-│   │   │   └── js/
-│   │   │       └── sprint-1-demo.js
-│   │   │
-│   │   └── main.py
-│   │
-│   └── tests/
-│       ├── conftest.py
-│       ├── unit/
-│       │   ├── test_graph.py
-│       │   ├── test_traversal.py
-│       │   └── test_validation.py
-│       ├── integration/
-│       │   └── test_api.py
-│       └── fixtures/
-│           └── sample_scenario.json
-│
-├── data/
-│   ├── raw/
-│   │   └── scenario_dataset.json
-│   ├── processed/
-│   │   └── .gitkeep
-│   └── schemas/
-│       └── graph_schema.json
-│
-├── docs/
-│   ├── architecture/
-│   │   ├── system_architecture.md
-│   │   ├── graph_schema.md
-│   │   └── data_flow.md
-│   ├── api/
-│   │   └── api_documentation.md
-│   ├── sprint/
-│   │   ├── sprint_1.md
-│   │   └── sprint_1_demo_guide.md
-│   └── reports/
-│       ├── mapping_verification.md
-│       ├── validation_report.md
-│       ├── performance_report.md
-│       └── complexity_analysis.md
-│
-├── scripts/
-│   ├── validate_graph.py
-│   └── run_benchmarks.py
-│
-├── README.md
-├── pyproject.toml
-├── .env.example
-├── .gitignore
-└── render.yaml
+backend/
+├── alembic/                            # (or backend/migrations/) Versioned SQL migrations + env.py
+│   └── versions/                       # Schema migration revisions (Soumya)
+└── app/
+    ├── data/
+    │   └── templates/                  # Sample CSV files & canonical .xlsx import template (Divyanshu)
+    ├── db/                             # PostgreSQL engine, session, ORM models, repositories (Soumya)
+    │   └── repositories/               # SupplyChainRepo, ImportRepo, RecoveryRepo
+    ├── imports/                        # CSV/XLSX parser, normalizer, import validator (Divyanshu, Aadee)
+    └── recovery/                       # P0 OR-Tools Recovery Engine, feasibility, ranking (Mishti, Kanak, Sonal)
 ```
 
-> This is a sprint-scoped view of the target tree, not a command to recreate the whole repository. If `main.py`, `app.py`, `api/index.py`, or equivalent entry points already exist, preserve the working entry point and adapt imports/mounting to it.
-
-## 3.3 Sprint 1 — what each folder and file does
-
-### A. `data/` — scenario source and data preparation
-
-| File | Responsibility | Expected output / handoff |
-|---|---|---|
-| `data/raw/scenario_dataset.json` | Single approved source of truth for the scenario's nodes, edges and attributes. | Input for loader and validation. |
-| `data/schemas/graph_schema.json` | Defines required JSON fields, data types and structural rules. | Contract used by schema validation. |
-| `backend/app/data/loader.py` | Reads the canonical scenario file and handles file/read errors. | Raw scenario data. |
-| `backend/app/data/normalizer.py` | Converts accepted input variations into one consistent internal representation. | Normalized nodes and edges. |
-| `backend/app/data/repository.py` | Gives services a consistent way to retrieve the scenario/graph input. Avoid multiple editable copies. | Data access interface. |
-
-### B. `models/` — domain concepts
-
-| File | Responsibility | Example |
-|---|---|---|
-| `models/nodes.py` | Represents the domain node types and their core attributes. | Supplier, BOM Part, Finished Product, Customer Order. |
-| `models/edges.py` | Represents relationships between nodes and their attributes. | `SUPPLIES`, `USED_IN`, `FULFILLS`, source, target. |
-| `models/graph.py` | Represents the graph as a domain-level collection/structure of nodes and edges. | A complete scenario graph definition. |
-
-**Keep in mind:** These are domain models. They should not become a second copy of the NetworkX graph algorithm or the API request/response definitions.
-
-### C. `schemas/` — API input/output contracts
-
-| File | Responsibility | Example |
-|---|---|---|
-| `schemas/graph.py` | Defines the expected graph API request/response structure. | Graph response containing nodes and edges. |
-| `schemas/traversal.py` | Defines traversal request/response fields and types. | Request with `node_id` and direction; response with reachable downstream nodes. |
-| `schemas/validation.py` | Defines validation request/response structure. | Valid/invalid result, errors and warnings. |
-
-**Difference:** `models/nodes.py` defines what a Supplier node means inside the domain. `schemas/graph.py` defines how graph data is shaped when it enters or leaves an API. Depending on the framework, schemas may use Pydantic or another validation library. Do not duplicate a schema if the current code already has an equivalent contract.
-
-### D. `graph/` — graph engine
-
-| File | Responsibility | Expected handoff |
-|---|---|---|
-| `graph/schema.py` | Defines graph-specific rules: allowed node/edge types, attributes and relationship expectations. | Rules for builder and validators. |
-| `graph/builder.py` | Converts normalized data into a NetworkX directed graph (`DiGraph`). | Built graph for services. |
-| `graph/traversal.py` | Implements downstream traversal, using the agreed BFS approach. | Ordered/reachable downstream node results. |
-| `graph/operations.py` | Holds reusable graph queries/operations that do not belong to API routes. | Shared graph utilities. |
-
-### E. `validation/` — correctness checks
-
-| File | Responsibility |
-|---|---|
-| `validation/schema_validator.py` | Checks required fields, types and input structure against the approved schema. |
-| `validation/edge_validator.py` | Checks valid edge types, direction rules, and whether source/target node references exist. |
-| `validation/graph_validator.py` | Checks graph-level invariants, such as valid node references and expected graph properties. |
-
-Validation rules must come from the agreed schema and acceptance criteria. Avoid hardcoding assumptions that are not present in the approved scenario.
-
-### F. `services/` — use-case coordination
-
-| File | Responsibility |
-|---|---|
-| `services/graph_service.py` | Coordinates loading, building and retrieving the graph for application use cases. |
-| `services/traversal_service.py` | Coordinates a traversal request, calls graph traversal, and prepares the result. |
-| `services/validation_service.py` | Runs the relevant validators and combines validation results. |
-| `services/benchmark_service.py` | Coordinates benchmark execution/results if the app exposes this capability. |
-
-Services orchestrate modules. Keep the actual graph algorithms in `graph/`, validation rules in `validation/`, and HTTP handling in `api/routes/`.
-
-### G. `api/` — HTTP interface
-
-| File | Responsibility |
-|---|---|
-| `api/router.py` | Registers/combines the application's route modules. |
-| `api/routes/health.py` | Basic health/status endpoint. |
-| `api/routes/graph.py` | Exposes graph retrieval or graph-related endpoints. |
-| `api/routes/traversal.py` | Exposes downstream dependency traversal. |
-| `api/routes/validation.py` | Exposes scenario/graph validation. |
-| `api/routes/benchmarks.py` | Exposes benchmark results or controlled benchmark execution, if required. |
-
-Routes should parse/validate the request, call a service, and return a response. They should not contain BFS, graph construction or validation algorithms themselves.
-
-### H. `benchmarks/` and reports
-
-| File | Responsibility |
-|---|---|
-| `benchmarks/benchmark_graph.py` | Measures graph build and selected graph operations. |
-| `benchmarks/benchmark_traversal.py` | Measures downstream traversal performance. |
-| `benchmarks/benchmark_results.py` | Structures or exports benchmark results. |
-| `docs/reports/mapping_verification.md` | Records whether dataset relationships match the approved mapping. |
-| `docs/reports/validation_report.md` | Records validation checks, outcomes and known issues. |
-| `docs/reports/performance_report.md` | Records benchmark setup and measured performance. |
-| `docs/reports/complexity_analysis.md` | Explains algorithmic time/space complexity. |
-
-The repository plan lists a downstream supplier-tracing target of **under 10 ms**. Treat this as an acceptance target, not a measured result, until the team benchmarks it on a documented environment.
-
-### I. `static/` — Sprint 1 browser demo
-
-| File | Responsibility |
-|---|---|
-| `static/sprint-1-demo.html` | Page structure and UI elements. |
-| `static/css/sprint-1-demo.css` | Layout, typography, colors and responsive styling. |
-| `static/js/sprint-1-demo.js` | Calls backend APIs, handles user interactions, and renders graph/traversal/validation results. |
-
-The browser should call the backend APIs. Do not implement a second independent graph engine in JavaScript or maintain a conflicting hardcoded dataset in the UI.
-
-### J. `tests/` — automated verification
-
-| File/folder | Responsibility |
-|---|---|
-| `tests/conftest.py` | Shared pytest setup and fixtures. |
-| `tests/fixtures/sample_scenario.json` | Small controlled input for tests; not a competing production scenario source. |
-| `tests/unit/test_graph.py` | Tests graph construction and graph properties. |
-| `tests/unit/test_traversal.py` | Tests downstream traversal, including reachable and unreachable cases. |
-| `tests/unit/test_validation.py` | Tests schema, edge and graph validation rules. |
-| `tests/integration/test_api.py` | Tests API request-to-response flows. |
-
-### K. Root and documentation files
-
-| File | Responsibility |
-|---|---|
-| `README.md` | Project overview, setup, run instructions and sprint status. |
-| `pyproject.toml` | Canonical Python dependencies and project/tool configuration. |
-| `.env.example` | Names of required environment variables with safe placeholder values; never commit secrets. |
-| `.gitignore` | Excludes virtual environments, caches, secrets and generated artifacts. |
-| `render.yaml` | Render deployment configuration, after verifying the actual framework and startup command. |
-| `docs/architecture/system_architecture.md` | High-level component architecture. |
-| `docs/architecture/graph_schema.md` | Node/edge definitions and graph rules. |
-| `docs/architecture/data_flow.md` | Flow from dataset through loader, validation, graph engine and API. |
-| `docs/api/api_documentation.md` | API endpoints, payloads, response examples and errors. |
-| `docs/sprint/sprint_1.md` | Sprint 1 scope and acceptance criteria. |
-| `docs/sprint/sprint_1_demo_guide.md` | Steps to demonstrate Sprint 1. |
-| `scripts/validate_graph.py` | Developer command to run scenario/graph validation using application modules. |
-| `scripts/run_benchmarks.py` | Developer command to run the agreed benchmark suite. |
-
-## 3.4 Sprint 1 development sequence
-
-Implement and integrate in this order to reduce blocked work:
-
-1. **Agree the contract:** finalize node types, edge types, IDs, required attributes and dataset format.
-2. **Prepare canonical data:** complete and review `scenario_dataset.json` and `graph_schema.json`.
-3. **Build models and schemas:** agree domain entities and API payload contracts.
-4. **Load and normalize data:** implement loader, normalizer and repository.
-5. **Build the graph:** construct the NetworkX `DiGraph` and verify node/edge counts.
-6. **Implement traversal:** implement and test downstream BFS.
-7. **Implement validation:** validate schema, edge direction/references and graph invariants.
-8. **Expose services and APIs:** route handlers call services; services call the relevant modules.
-9. **Build static demo:** HTML/CSS/JS calls the real backend endpoints.
-10. **Test, benchmark and document:** run unit/integration tests, record actual timings and prepare the demo guide.
-
-## 3.5 Sprint 1 team ownership proposal (12 members)
-
-The following mapping preserves the team's previously discussed responsibility split. It is a proposed ownership map; confirm it with the team before treating it as final. Each file should have one primary owner, while others can review or contribute through pull requests.
-
-| Member | Primary ownership | Main deliverable |
-|---|---|---|
-| **Mishti** | `docs/sprint/sprint_1.md`, acceptance criteria and integration coordination | Scope, task tracking and acceptance sign-off coordination. |
-| **Deep** | `backend/app/models/`, `backend/app/schemas/`, `data/schemas/graph_schema.json`, graph contract docs | Node/edge/graph domain definitions and API data contracts. |
-| **Anushka** | `data/raw/scenario_dataset.json` | Approved scenario dataset and source-data consistency. |
-| **Ansh** | `backend/app/graph/schema.py`, `backend/app/graph/builder.py` | Graph rules and NetworkX graph builder. |
-| **Aadee** | `backend/app/data/` | Loader, normalizer and repository/data access. |
-| **Preetam** | `backend/app/graph/traversal.py`, `backend/app/services/traversal_service.py` | Downstream BFS and traversal use case. |
-| **Sonal** | `docs/reports/mapping_verification.md` | Verify supplier-to-part-to-product-to-order mappings against the dataset. |
-| **Soumya** | `backend/app/validation/`, `backend/app/services/validation_service.py` | Schema, edge and graph validation. |
-| **Divyanshu** | `tests/unit/test_edge_cases.py` (or equivalent existing test file), `docs/reports/complexity_analysis.md` | Edge-case coverage and complexity analysis. |
-| **Shanu** | `backend/tests/` | Unit/integration test coordination and regression checks. |
-| **Kanak** | `backend/app/benchmarks/`, `docs/reports/performance_report.md` | Graph/traversal benchmarks and measured performance report. |
-| **Sumit** | `README.md`, `docs/api/api_documentation.md`, `docs/sprint/sprint_1_demo_guide.md` | Setup/API documentation and demo instructions. |
-
-**Shared integration work:** API route wiring, service integration, static demo integration and final end-to-end verification must be coordinated across the relevant owners. This plan does not create a separate React/frontend role; the demo is static HTML/CSS/vanilla JavaScript served by the backend.
-
-## 3.6 Sprint 1 definition of done
-
-Sprint 1 should be considered complete only when:
-
-- [ ] The approved dataset loads without manual edits or hidden duplicate copies.
-- [ ] The baseline scenario has the expected 19 nodes and 21 directed edges, subject to confirmation against the approved dataset.
-- [ ] Relationship types and directions are validated.
-- [ ] NetworkX graph construction is repeatable and covered by tests.
-- [ ] Downstream traversal works for valid suppliers/nodes and handles missing/isolated nodes correctly.
-- [ ] Graph, traversal and validation API contracts are documented and tested.
-- [ ] Static HTML demo calls the backend APIs and displays actual responses.
-- [ ] Unit and integration tests pass.
-- [ ] Performance report records hardware/runtime, dataset, method and measured results; the under-10-ms target is reported as achieved only if measured.
-- [ ] README and Sprint 1 demo guide allow another team member to run and demonstrate the project.
-
----
-
-# 4. Sprint 2 — Ripple Simulation & Intervention Window
-
-## 4.1 Objective
-
-Use the validated Sprint 1 graph to model a disruption (for example, a supplier delay or unavailable supplier), propagate the effect through dependent parts/products/orders, and calculate the intervention window using approved business rules and scenario attributes.
-
-## 4.2 Sprint 2 folder additions
-
+### 2.2 Test Folders to Create
 ```text
-backend/app/
-├── models/
-│   └── disruption.py
-├── schemas/
-│   └── disruption.py
-├── simulation/
-│   ├── __init__.py
-│   ├── disruption_simulator.py
-│   ├── stockout_propagation.py
-│   └── intervention_window.py
-├── services/
-│   └── disruption_service.py
-└── api/routes/
-    └── disruptions.py
-
 backend/tests/
-├── unit/
-│   └── test_simulation.py
-└── integration/
-    └── test_disruption_workflow.py
-
-docs/
-├── sprint/sprint_2.md
-└── reports/
-    └── simulation_report.md
+├── e2e/                                # Full Sprint 3 workflow & regression tests (Sumit)
+└── fixtures/
+    └── imports/                        # Valid & invalid CSV/XLSX test workbooks (Shanu, Divyanshu)
 ```
 
-## 4.3 Sprint 2 file responsibilities
-
-| File | Responsibility |
-|---|---|
-| `models/disruption.py` | Domain representation of a disruption event: affected entity, event type and approved event attributes. |
-| `schemas/disruption.py` | API request/response contract for creating a disruption and receiving its impact. |
-| `simulation/disruption_simulator.py` | Applies a disruption scenario to the existing graph/data context. |
-| `simulation/stockout_propagation.py` | Calculates downstream impact on parts, products and customer orders using approved inventory/lead-time rules. |
-| `simulation/intervention_window.py` | Calculates the time remaining to intervene using agreed business rules. |
-| `services/disruption_service.py` | Coordinates event validation, simulation, propagation and result preparation. |
-| `api/routes/disruptions.py` | Exposes disruption simulation endpoints. |
-| `tests/unit/test_simulation.py` | Tests disruption application, propagation and intervention calculations. |
-| `tests/integration/test_disruption_workflow.py` | Tests the complete API-to-simulation workflow. |
-| `docs/sprint/sprint_2.md` | Scope, rules and acceptance criteria. |
-| `docs/reports/simulation_report.md` | Scenario assumptions, test cases and observed simulation results. |
-
-### Sprint 2 output
-
-For a selected disruption, the system should report affected nodes/orders, the propagation path, relevant impact metrics and the calculated intervention window. Do not invent inventory, lead-time or business-rule values; obtain them from the approved scenario/specification.
-
----
-
-# 5. Sprint 3 — OR-Tools Recovery Action Engine
-
-## 5.1 Objective
-
-Generate candidate recovery actions and use OR-Tools to identify feasible options and rank/optimize them according to approved objectives and constraints.
-
-## 5.2 Sprint 3 folder additions
-
+### 2.3 Frontend Folders to Create (Next.js App Router + Feature Architecture)
 ```text
-backend/app/
-├── models/
-│   └── recovery.py
-├── schemas/
-│   └── recovery.py
-├── optimization/
-│   ├── __init__.py
-│   ├── recovery_solver.py
-│   ├── recovery_actions.py
-│   ├── constraints.py
-│   └── objective.py
-├── services/
-│   └── recovery_service.py
-└── api/routes/
-    └── recovery.py
-
-backend/tests/
-└── unit/
-    └── test_optimization.py
-
-docs/
-├── sprint/sprint_3.md
-└── reports/
-    └── recovery_optimization_report.md
-```
-
-## 5.3 Sprint 3 file responsibilities
-
-| File | Responsibility |
-|---|---|
-| `models/recovery.py` | Domain representation of a recovery action and its relevant attributes. |
-| `schemas/recovery.py` | API request/response structure for recovery planning and recommendations. |
-| `optimization/recovery_actions.py` | Defines candidate actions such as alternate sourcing, express freight and order prioritization, where supported by data. |
-| `optimization/constraints.py` | Encodes capacity, availability, timing and other approved feasibility constraints. |
-| `optimization/objective.py` | Defines the objective/scoring criteria, such as cost and delay, as approved by the project. |
-| `optimization/recovery_solver.py` | Builds/runs the OR-Tools model and returns feasible/infeasible outcomes. |
-| `services/recovery_service.py` | Connects disruption impact, candidate actions, solver and API response. |
-| `api/routes/recovery.py` | Exposes recovery planning/recommendation endpoints. |
-| `tests/unit/test_optimization.py` | Tests feasibility, constraints, objective behavior and solver outcomes. |
-| `docs/sprint/sprint_3.md` | Sprint scope, assumptions and acceptance criteria. |
-| `docs/reports/recovery_optimization_report.md` | Documents model formulation, constraints, objective and measured results. |
-
-### Sprint 3 output
-
-The system should return feasible recovery options, their calculated metrics and a clear explanation of infeasible options. The solver must not present an infeasible action as a recommendation. Cost weights, priorities and capacity values must be approved inputs, not arbitrary assumptions.
-
----
-
-# 6. Sprint 4 — Operational Control Tower & Audit Dossier
-
-## 6.1 Objective
-
-Integrate graph visibility, disruption impact and recovery recommendations into an operational interface. Add human approval/rejection and a persistent audit history so important decisions can be traced later.
-
-## 6.2 Sprint 4 folder additions
-
-```text
-backend/app/
-├── models/
-│   └── audit.py
-├── schemas/
-│   └── approval.py
-├── services/
-│   ├── approval_service.py
-│   └── audit_service.py
-├── audit/
-│   ├── __init__.py
-│   ├── audit_logger.py
-│   └── audit_repository.py
-└── api/routes/
-    ├── approvals.py
-    └── audit.py
-
-backend/tests/
-└── integration/
-    └── test_approval_workflow.py
-
-docs/
-├── sprint/sprint_4.md
-└── reports/
-    └── audit_and_control_tower_report.md
-```
-
-The existing `backend/app/static/` demo can be expanded into the control-tower interface. Keep its assets in the same backend-served static location unless the architecture is formally changed.
-
-## 6.3 Sprint 4 file responsibilities
-
-| File | Responsibility |
-|---|---|
-| `models/audit.py` | Domain representation of an audit event/record. |
-| `schemas/approval.py` | Approval/rejection request and response contract. |
-| `services/approval_service.py` | Coordinates authorization/approval rules and decision handling. |
-| `services/audit_service.py` | Coordinates creation and retrieval of audit records. |
-| `audit/audit_logger.py` | Records important events such as recommendations, approvals and rejections. |
-| `audit/audit_repository.py` | Persists and retrieves audit records using the approved storage mechanism. |
-| `api/routes/approvals.py` | Exposes human approval/rejection endpoints. |
-| `api/routes/audit.py` | Exposes audit history retrieval. |
-| `tests/integration/test_approval_workflow.py` | Tests recommendation-to-decision-to-audit workflow. |
-| `docs/sprint/sprint_4.md` | Sprint scope and acceptance criteria. |
-| `docs/reports/audit_and_control_tower_report.md` | Documents dashboard, approval flow, persistence and audit verification. |
-
-### Sprint 4 output
-
-The control tower should show relevant graph/disruption/recovery information, allow an authorized human to approve or reject a recommendation, and retain a persistent record of the decision. In-memory-only logs are not sufficient for a durable audit dossier if records must survive restarts.
-
----
-
-# 7. Complete target repository tree after all four sprints
-
-This is the consolidated target tree. It shows where the project can end up after all four sprints; it is not a requirement to create all files on day one.
-
-```text
-PHOTON/
-├── backend/
-│   ├── app/
-│   │   ├── core/
-│   │   │   ├── config.py
-│   │   │   ├── constants.py
-│   │   │   └── exceptions.py
-│   │   ├── api/
-│   │   │   ├── router.py
-│   │   │   └── routes/
-│   │   │       ├── health.py
-│   │   │       ├── graph.py
-│   │   │       ├── traversal.py
-│   │   │       ├── validation.py
-│   │   │       ├── benchmarks.py
-│   │   │       ├── disruptions.py       # Sprint 2
-│   │   │       ├── recovery.py          # Sprint 3
-│   │   │       ├── approvals.py         # Sprint 4
-│   │   │       └── audit.py             # Sprint 4
-│   │   ├── models/
-│   │   │   ├── nodes.py                 # Sprint 1
-│   │   │   ├── edges.py                 # Sprint 1
-│   │   │   ├── graph.py                 # Sprint 1
-│   │   │   ├── disruption.py            # Sprint 2
-│   │   │   ├── recovery.py              # Sprint 3
-│   │   │   └── audit.py                 # Sprint 4
-│   │   ├── schemas/
-│   │   │   ├── graph.py                 # Sprint 1
-│   │   │   ├── traversal.py             # Sprint 1
-│   │   │   ├── validation.py            # Sprint 1
-│   │   │   ├── disruption.py            # Sprint 2
-│   │   │   ├── recovery.py              # Sprint 3
-│   │   │   └── approval.py              # Sprint 4
-│   │   ├── data/
-│   │   │   ├── loader.py                # Sprint 1
-│   │   │   ├── normalizer.py            # Sprint 1
-│   │   │   └── repository.py            # Sprint 1
-│   │   ├── graph/
-│   │   │   ├── schema.py                # Sprint 1
-│   │   │   ├── builder.py               # Sprint 1
-│   │   │   ├── traversal.py             # Sprint 1
-│   │   │   └── operations.py            # Sprint 1
-│   │   ├── simulation/                  # Sprint 2
-│   │   │   ├── disruption_simulator.py
-│   │   │   ├── stockout_propagation.py
-│   │   │   └── intervention_window.py
-│   │   ├── optimization/                # Sprint 3
-│   │   │   ├── recovery_solver.py
-│   │   │   ├── recovery_actions.py
-│   │   │   ├── constraints.py
-│   │   │   └── objective.py
-│   │   ├── validation/                  # Sprint 1 foundation
-│   │   │   ├── graph_validator.py
-│   │   │   ├── schema_validator.py
-│   │   │   └── edge_validator.py
-│   │   ├── services/
-│   │   │   ├── graph_service.py         # Sprint 1
-│   │   │   ├── traversal_service.py     # Sprint 1
-│   │   │   ├── validation_service.py    # Sprint 1
-│   │   │   ├── benchmark_service.py     # Sprint 1
-│   │   │   ├── disruption_service.py   # Sprint 2
-│   │   │   ├── recovery_service.py     # Sprint 3
-│   │   │   ├── approval_service.py     # Sprint 4
-│   │   │   └── audit_service.py        # Sprint 4
-│   │   ├── benchmarks/                  # Sprint 1
-│   │   │   ├── benchmark_graph.py
-│   │   │   ├── benchmark_traversal.py
-│   │   │   └── benchmark_results.py
-│   │   ├── audit/                       # Sprint 4
-│   │   │   ├── audit_logger.py
-│   │   │   └── audit_repository.py
-│   │   ├── static/
-│   │   │   ├── sprint-1-demo.html       # Sprint 1; evolve in Sprint 4
-│   │   │   ├── css/sprint-1-demo.css
-│   │   │   └── js/sprint-1-demo.js
-│   │   ├── utils/
-│   │   │   ├── logging.py
-│   │   │   └── helpers.py
-│   │   └── main.py
-│   └── tests/
-│       ├── conftest.py
-│       ├── unit/
-│       │   ├── test_graph.py
-│       │   ├── test_traversal.py
-│       │   ├── test_validation.py
-│       │   ├── test_simulation.py          # Sprint 2
-│       │   └── test_optimization.py        # Sprint 3
-│       ├── integration/
-│       │   ├── test_api.py
-│       │   ├── test_disruption_workflow.py # Sprint 2
-│       │   └── test_approval_workflow.py   # Sprint 4
-│       └── fixtures/
-│           └── sample_scenario.json
-├── data/
-│   ├── raw/scenario_dataset.json
-│   ├── processed/.gitkeep
-│   └── schemas/graph_schema.json
-├── docs/
-│   ├── architecture/
-│   │   ├── system_architecture.md
-│   │   ├── graph_schema.md
-│   │   └── data_flow.md
-│   ├── api/api_documentation.md
-│   ├── sprint/
-│   │   ├── sprint_1.md
-│   │   ├── sprint_2.md
-│   │   ├── sprint_3.md
-│   │   └── sprint_4.md
-│   └── reports/
-│       ├── mapping_verification.md
-│       ├── validation_report.md
-│       ├── performance_report.md
-│       ├── complexity_analysis.md
-│       ├── simulation_report.md
-│       ├── recovery_optimization_report.md
-│       └── audit_and_control_tower_report.md
-├── scripts/
-│   ├── validate_graph.py
-│   └── run_benchmarks.py
-├── .env.example
-├── .gitignore
-├── README.md
-├── pyproject.toml
-└── render.yaml
+frontend/src/
+├── app/
+│   ├── import/                         # Next.js route /import (Deep)
+│   └── recovery/                       # Next.js route /recovery (Preetam)
+└── features/
+    ├── imports/                        # Deep: CSV/XLSX upload, validation preview, Replace/Update flow
+    │   ├── components/
+    │   ├── pages/
+    │   ├── services/
+    │   └── slices/
+    └── recovery/                       # Preetam: OR-Tools recovery dashboard, comparison & rationale UI
+        ├── components/
+        ├── pages/
+        ├── services/
+        └── slices/
 ```
 
 ---
 
-# 8. Cross-sprint rules and handoffs
+## 3. Codebase-Specific Integration Guardrails Discovered in Repo
 
-| From | Handoff to | Required handoff artifact |
+Before individual edits begin, note these **real constraints** in the current repository:
+
+1. **Next.js API Proxy Binary Bug ([frontend/src/app/api/[...path]/route.ts](file:///c:/Users/Ansh/Downloads/EPAM-SPRINTS/EPAM-SPRINTS/frontend/src/app/api/%5B...path%5D/route.ts#L42-L52)):**
+   Currently `proxyRequest` reads bodies via `await request.text()`. That corrupts binary `.xlsx` / `multipart/form-data` uploads when proxied in production (Render). **Deep & Ansh** must update line 44 to preserve raw bytes (`await request.arrayBuffer()`) for multipart/file uploads.
+2. **Sprint 2 Graph Singleton ([backend/app/services/graph_service.py](file:///c:/Users/Ansh/Downloads/EPAM-SPRINTS/EPAM-SPRINTS/backend/app/services/graph_service.py)):**
+   Sprint 2 tests and `simulation_service` depend on the 19-node/21-edge baseline graph. **Aadee & Soumya** must ensure DB-backed / imported graph refreshes happen atomically **only after commit** and keep synthetic fixture isolation so existing `test_api.py` and `test_benchmark_8hr.py` continue to pass (`IMP-12`).
+3. **Render Deployment ([render.yaml](file:///c:/Users/Ansh/Downloads/EPAM-SPRINTS/EPAM-SPRINTS/render.yaml)):**
+   If deploying PostgreSQL on Render for Sprint 3 review, add a `databases:` block (managed Postgres) wired to `reflow-backend` via `fromDatabase: property: connectionString` (`DATABASE_URL`).
+
+---
+
+## 4. Individual Member Implementation Guide (Create & Modify Matrix)
+
+---
+
+### TEAM 1 — Supply Network & Data Foundation
+
+#### 1. SOUMYA — PostgreSQL & SQL Implementation
+- **Primary Deliverable:** Relational persistence, schema constraints, versioned migrations, and transactional Replace/Update repositories (`IMP-01`, `IMP-07`, `IMP-08`, `IMP-09`, `IMP-12`).
+- **Depends On:** Ansh (API/repo contract on Day 1), Divyanshu (normalized entity structure on Day 7).
+- **Hands Off To:** Ansh (DB session & repository layer), Aadee (committed records for graph refresh), Shanu (persistence/rollback verification).
+
+| Action | File Path | What to Implement / Modify |
 |---|---|---|
-| Sprint 1 data owners | Graph builder and validators | Approved canonical JSON + graph schema + mapping verification. |
-| Sprint 1 graph/traversal | Sprint 2 simulation | Reusable graph access and tested downstream dependency queries. |
-| Sprint 2 simulation | Sprint 3 optimization | Structured disruption impact, affected entities and intervention-window results. |
-| Sprint 3 optimization | Sprint 4 control tower | Ranked feasible recovery recommendations with objective metrics and feasibility status. |
-| Sprint 4 approval workflow | Audit module | Decision record with actor, timestamp, recommendation reference and decision outcome, subject to approved data policy. |
-
-## Engineering rules for all sprints
-
-1. **One source of truth:** do not keep multiple independently editable copies of the scenario dataset.
-2. **One responsibility per layer:** routes handle HTTP; services coordinate use cases; domain modules implement their logic.
-3. **Stable contracts:** agree request/response schemas before parallel implementation.
-4. **No speculative business rules:** inventory, lead times, capacity, cost and priority rules must come from approved requirements/data.
-5. **Backward compatibility:** later sprints should extend Sprint 1 interfaces rather than casually breaking them.
-6. **Tests with each feature:** add unit tests with the module and integration tests when connecting layers.
-7. **Measured claims only:** distinguish acceptance targets from benchmarked results.
-8. **No premature infrastructure:** use NetworkX first; introduce Neo4j or a database only if formally required. Persistent storage should be decided before Sprint 4 audit implementation.
-9. **Deployment consistency:** keep backend and static demo in one Render Web Service if that remains the approved deployment design. Confirm the actual framework, entry point, static mount and start command before editing `render.yaml`.
-10. **No separate React/Vercel frontend in this plan:** the current agreed demo is HTML/CSS/vanilla JS under `backend/app/static/`, served by the Python backend.
+| **CREATE** | `backend/app/db/__init__.py` | Package exports for DB session, Base, and repositories. |
+| **CREATE** | `backend/app/db/session.py` | SQLAlchemy engine & `SessionLocal` / `get_db()` dependency reading `DATABASE_URL` from settings; safe transaction context manager. |
+| **CREATE** | `backend/app/db/base.py` | SQLAlchemy `DeclarativeBase` and metadata naming conventions for constraints. |
+| **CREATE** | `backend/app/db/orm_models.py` | Normalized ORM tables with PKs, FKs, `UNIQUE`, `NOT NULL`, `CHECK` constraints for MVP entities: `suppliers`, `materials` (parts), `products`, `bom_items`, `warehouses`, `inventory_records`, `customers`, `orders`, `order_lines`, `production_units`, `shipments`, `disruption_events`, `recovery_plans`, `recovery_options`, `import_history`. |
+| **CREATE** | `backend/app/db/repositories/__init__.py` | Export repository classes. |
+| **CREATE** | `backend/app/db/repositories/supply_chain_repo.py` | CRUD + canonical reader (exports committed DB rows into canonical dict/model structure for Aadee's graph builder). |
+| **CREATE** | `backend/app/db/repositories/import_repo.py` | All-or-nothing transactional `execute_replace(scope, records)` (explicit scoped delete + insert, never blind DB truncate) and `execute_update(records)` (upsert by stable business IDs preserving absent rows), plus `ImportHistory` audit logging. |
+| **CREATE** | `backend/app/db/repositories/recovery_repo.py` | Persist recovery plans, candidate options, and verification/approval history. |
+| **CREATE** | `backend/alembic.ini` & `backend/alembic/versions/0001_initial_sprint3_schema.py` | Initial versioned SQL migration and rollback (`downgrade()`) scripts (`IMP-01`). |
+| **CREATE** | `docs/db-setup.md` | PostgreSQL local setup, environment variable instructions, upgrade/downgrade migration commands. |
+| **CREATE** | `backend/tests/integration/test_db_persistence.py` | DB migration, FK/check constraint, scoped Replace rollback, and Update upsert tests. |
+| **MODIFY** | `requirements.txt` | Add `sqlalchemy>=2.0`, `psycopg[binary]>=3.1` (or `psycopg2-binary`), `alembic>=1.13`. |
+| **MODIFY** | `.env.example` | Add `DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/reflow` (no secrets). |
+| **MODIFY** | `backend/app/core/config.py` | Add `database_url` setting in `Settings` reading `os.getenv("DATABASE_URL", "")`. |
 
 ---
 
-# 9. What the team should do right now
+#### 2. DIVYANSHU — CSV/XLSX Parsing & Normalization
+- **Primary Deliverable:** Controlled template definitions, CSV + multi-sheet `.xlsx` parser, whitespace/date/numeric normalizer, parser error reporting (`IMP-02`, `IMP-03`, `IMP-04`).
+- **Depends On:** Team 1 entity blueprint confirmation (Day 1), Soumya's stable business keys (Day 2).
+- **Hands Off To:** Aadee (normalized record sets & parse errors), Deep (expected template headers & error shapes), Shanu (sample workbooks).
 
-For the current Sprint 1, follow this immediate checklist:
-
-- [ ] Inspect the current repository before adding files; mark each suggested file as existing, missing or implemented.
-- [ ] Confirm the actual backend framework and current application entry point.
-- [ ] Lock the canonical dataset and graph schema.
-- [ ] Lock the node/edge/domain model and API request/response contracts.
-- [ ] Assign one primary owner to every Sprint 1 file in the ownership table.
-- [ ] Implement loader → normalizer → validators → graph builder → traversal.
-- [ ] Wire graph/traversal/validation services to the existing API routes.
-- [ ] Connect the static demo to real backend endpoints.
-- [ ] Run tests and benchmarks; record actual results and environment.
-- [ ] Review the Sprint 1 definition of done before calling the sprint complete.
-
-## 9.1 Current implementation status tracker
-
-The supplied repository structure is a target plan, not a live file-system scan. Use this table during the team's repository review; update the status based on actual code and tests.
-
-| Area | Planned Sprint 1 status | What to verify in the repository |
+| Action | File Path | What to Implement / Modify |
 |---|---|---|
-| Backend entry point / app setup | Reuse existing | Identify actual `main.py`, `app.py` or serverless entry point; do not create a competing app. |
-| Models and schemas | Implement or adapt | Confirm node/edge/graph models and graph/traversal/validation contracts exist and are used. |
-| Dataset and data layer | Implement or adapt | Confirm one canonical JSON file and working loader/normalizer/repository. |
-| Graph builder | Implement or adapt | Confirm NetworkX `DiGraph` is built from canonical data, not hardcoded duplicate data. |
-| Traversal | Implement or adapt | Confirm downstream traversal works and has edge-case tests. |
-| Validation | Implement or adapt | Confirm schema, edge direction/reference and graph checks are tested. |
-| API routes and services | Implement or adapt | Confirm routes delegate to services and return documented response shapes. |
-| Static demo | Implement or adapt | Confirm HTML/CSS/JS is served by backend and calls real APIs. |
-| Benchmarks and reports | Measure and document | Confirm reproducible benchmark scripts and actual measurements exist. |
-| Tests and documentation | Complete with sprint | Confirm tests pass and README/demo guide match the current implementation. |
-
-**Do not mark a file as completed merely because it exists.** Mark it complete only when its responsibility is implemented, integrated, and tested.
+| **CREATE** | `backend/app/data/templates/` (`reflow_import_template.xlsx`, `suppliers.csv`, `materials.csv`, `products.csv`, `bom.csv`, `inventory.csv`, `customers.csv`, `orders.csv`, `order_lines.csv`, `warehouses.csv`, `production_units.csv`) | Official MVP import workbook & CSV sample templates matching Appendix A/B agreed headers. |
+| **CREATE** | `backend/app/imports/__init__.py` | Package init exporting parser and template constants. |
+| **CREATE** | `backend/app/imports/templates.py` | Canonical sheet names, required/optional columns per entity, file size limit, allowed extensions (`.csv`, `.xlsx`), and entity dependency ordering. |
+| **CREATE** | `backend/app/imports/normalizer.py` | Trim strings, standardize ID casing, parse ISO dates, coerce numeric stock/capacity/cost fields, convert blanks/NaNs to `None`. |
+| **CREATE** | `backend/app/imports/parser.py` | Parse `.csv` (single-entity / mapped) and `.xlsx` (multi-sheet via `openpyxl`/`pandas`), detect unreadable/corrupt files, missing worksheets, and missing/unknown headers (`ParseResult`). |
+| **CREATE** | `backend/tests/unit/test_import_parser.py` | Unit tests covering valid CSV/XLSX, corrupt files, wrong extensions, missing sheets/headers, normalization edge cases. |
+| **MODIFY** | `requirements.txt` | Add `openpyxl>=3.1`, `pandas>=2.2`, `python-multipart>=0.0.9`. |
 
 ---
 
-# 10. Final recommendation
+#### 3. AADEE — Data Validation & NetworkX Graph Integration
+- **Primary Deliverable:** Multi-layer import validation (blocking vs warning), preview summary generator, and safe post-commit NetworkX graph construction/refresh (`IMP-05`, `IMP-06`, `IMP-11`).
+- **Depends On:** Divyanshu (normalized parsed records), Soumya (committed DB entities), Kanak (entity constraint consistency).
+- **Hands Off To:** Ansh (validator + preview service), Deep (preview payload errors/warnings), Team 2 & Simulation (refreshed NetworkX graph).
 
-Use this document as PHOTON's shared four-sprint development map. For day-to-day work, the team should focus only on the current sprint's scope while keeping the planned boundaries stable. Sprint 1 is the foundation: get the dataset, graph contracts, graph builder, traversal, validation, APIs, demo and tests correct before moving into simulation. Sprint 2 should consume that graph; Sprint 3 should consume simulation outputs; Sprint 4 should integrate recommendations, approvals and durable audit history.
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `backend/app/models/imports.py` | Pydantic models: `ImportMode` (`REPLACE`, `UPDATE`), `ValidationSeverity` (`BLOCKING`, `WARNING`), `ImportIssue`, `ImportPreviewSummary`, `ImportExecutionResult`, `ImportHistoryEntry`. |
+| **CREATE** | `backend/app/imports/validator.py` | Validate normalized records across all 7 categories: file-level, field types/ranges, duplicate business IDs, FK/reference integrity (`SUPPLIES`, `USED_IN`, `FULFILLS`, `Order_Lines -> Order/Product`), business rules, and advisory warnings (`can_execute = len(blocking_errors) == 0`). |
+| **CREATE** | `backend/tests/unit/test_import_validation.py` | Unit tests for duplicates, broken cross-file FKs, non-positive quantities, warning vs blocking separation, and post-commit graph refresh integrity. |
+| **MODIFY** | `backend/app/models/__init__.py` | Re-export Sprint 3 import models cleanly. |
+| **MODIFY** | `backend/app/graph/builder.py` | Add helper (e.g. `build_graph_from_records(...)`) to build `nx.DiGraph` from committed DB/normalized entity tables while keeping existing `build_graph(raw)` 100% intact for Sprint 1/2 tests. |
+| **MODIFY** | `backend/app/services/graph_service.py` | Add `refresh_from_committed_data(...)` that builds the new `nx.DiGraph`, validates DAG/edge integrity first, and swaps `self.graph` atomically under `_STATE_LOCK` only on success (`IMP-11`). |
 
-**Architecture source:** `PHOTON_Repository_Structure.md` supplied in this conversation. Member-wise ownership is based on the previously discussed team allocation and should be confirmed by the team.
+---
+
+### TEAM 2 — Recovery & Optimization (`P0` Primary Workstream)
+
+#### 4. MISHTI — OR-Tools Recovery Action Engine
+- **Primary Deliverable:** Google OR-Tools solver model, candidate recovery-option generation (alternate sourcing, express freight, order prioritization), infeasible/empty handling (`REC-01`, `REC-02`, `REC-07`, `REC-09`).
+- **Depends On:** Sprint 2 `simulation/engine.py` output contract, Kanak's feasibility interface/rules (Day 7–9), Ansh's recovery input/output contract (Day 2).
+- **Hands Off To:** Kanak (candidate actions to check), Sonal (feasible candidate records to rank), Ansh (`RecoveryService` integration), Anushka (optimization tests).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `backend/app/models/recovery.py` | Pydantic models: `RecoveryLever` (`ALTERNATE_SOURCING`, `EXPRESS_FREIGHT`, `ORDER_PRIORITIZATION`), `FeasibilityStatus` (`FEASIBLE`, `INFEASIBLE`), `FeasibilityViolation`, `RecoveryOption`, `RecoveryRecommendationResult`, `RecoveryRequestContext`. |
+| **CREATE** | `backend/app/recovery/__init__.py` | Package init exporting public recovery engine entrypoints. |
+| **CREATE** | `backend/app/recovery/candidates.py` | Inspect Sprint 2 disruption/ripple output + supply-chain graph/DB data to generate candidate interventions across alternate suppliers, express transport acceleration, and customer order prioritization. |
+| **CREATE** | `backend/app/recovery/optimizer.py` | OR-Tools (`ortools.linear_solver` / `ortools.sat.python.cp_model`) optimization model encoding capacity, lead-time, and demand allocation variables; returns up to `>= 3` distinct feasible options when constraints permit, or explicit `no_feasible_options` rationale when solver finds `INFEASIBLE` (never fabricates infeasible options). |
+| **CREATE** | `backend/tests/unit/test_recovery_optimizer.py` | Deterministic unit tests for alternate sourcing, express freight, order prioritization, conflicting constraints, and `< 3` feasible options. |
+| **MODIFY** | `requirements.txt` | Add `ortools>=9.9`. |
+| **MODIFY** | `backend/app/models/__init__.py` | Re-export Sprint 3 recovery Pydantic models. |
+
+---
+
+#### 5. KANAK — Recovery Feasibility & Business-Rule Validation
+- **Primary Deliverable:** Hard constraint checks for material availability, supplier capacity, lead time, order deadlines, and structured rejection reason codes (`REC-03`, `REC-04`).
+- **Depends On:** Mishti (candidate action shape, Day 2), Aadee (validated supply entity schema, Day 2).
+- **Hands Off To:** Mishti (constraint checks plugged into candidate filtering), Sonal (feasibility status + violation reason codes), Anushka (boundary fixtures).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `backend/app/recovery/feasibility.py` | Evaluators: `check_material_availability(...)`, `check_supplier_capacity(...)`, `check_lead_time_and_deadline(...)`, and unified `evaluate_option_feasibility(...)` returning `FeasibilityStatus` + structured `FeasibilityViolation` reason codes. Ensures hard violations can never be marked feasible. |
+| **CREATE** | `backend/tests/unit/test_recovery_feasibility.py` | Unit tests covering capacity overflow, insufficient stock, missed deadlines after expedited lead time, missing optional metadata handling, and hard-constraint rejection. |
+| **MODIFY** | `backend/app/data/datasets/scenario_dataset.json` | **(Carefully & additively only if needed):** Add optional alternate-sourcing/capacity/express-freight metadata fields for Sprint 3 fixtures without modifying any Sprint 2 counts (`19` nodes / `21` edges) or `PART-05` / `SUP-01` benchmark values. |
+| **MODIFY** | `backend/app/recovery/__init__.py` | Export `evaluate_option_feasibility`. |
+
+---
+
+#### 6. SONAL — Recovery Option Ranking & Comparison
+- **Primary Deliverable:** Cost vs delivery-delay scoring/normalization, tie-breaking, exclusion of infeasible options from recommended rankings, explainable rationale, and full recovery orchestrator (`REC-05`, `REC-06`).
+- **Depends On:** Mishti (candidate options), Kanak (feasibility outcomes & reason codes).
+- **Hands Off To:** Ansh (`engine.recommend_recovery()` -> FastAPI endpoint), Preetam (ranked option comparison fields & rationale text).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `backend/app/recovery/ranking.py` | Compute `estimated_cost`, `cost_delta`, `delivery_delay_hours`, `delivery_impact_summary`, normalized composite score with configurable weights (`w_cost`, `w_delay`), deterministic tie-breaking, strict filtering so `INFEASIBLE` options never rank as recommended, and human-readable `ranking_rationale`. |
+| **CREATE** | `backend/app/recovery/engine.py` | Sprint 3 recovery pipeline orchestrator (`run_recovery_engine()`): takes simulation result + graph/data → candidate generation (`Mishti`) → feasibility (`Kanak`) → OR-Tools optimization (`Mishti`) → ranking (`Sonal`) → structured `RecoveryRecommendationResult`. |
+| **CREATE** | `backend/tests/unit/test_recovery_ranking.py` | Unit tests for cost/delay trade-offs, ties, missing cost edge cases, and guaranteeing infeasible options are excluded from recommended rank order. |
+| **MODIFY** | `backend/app/recovery/__init__.py` | Export `rank_recovery_options` and `run_recovery_engine`. |
+
+---
+
+### TEAM 3 — Backend Integration & Frontend
+
+#### 7. ANSH — Backend API Development & Integration Lead
+- **Primary Deliverable:** FastAPI schemas, `ImportService`, `RecoveryService`, `/api/import/*` & `/api/recovery/*` routes, DB/transaction wiring, error handling, and Swagger/OpenAPI docs (`REC-08`, `IMP-10`).
+- **Depends On:** Soumya (DB repos), Divyanshu (parser), Aadee (validator + graph refresh), Mishti/Kanak/Sonal (`run_recovery_engine()`).
+- **Hands Off To:** Preetam (Recovery API & schemas), Deep (Import API & schemas), Team 4 (live endpoints for integration & E2E tests).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `backend/app/schemas/imports.py` | Request/response Pydantic schemas for `/api/import/*` (upload response, validation/preview response, execute request with `mode` + `scope` + `confirm_replace`, history response, error details response). |
+| **CREATE** | `backend/app/schemas/recovery.py` | Request/response Pydantic schemas for `/api/recovery/*` (disruption/simulation reference or inline payload → ranked feasible options + infeasible reasons + metadata). |
+| **CREATE** | `backend/app/services/import_service.py` | Orchestrates staging uploaded files → parser (`Divyanshu`) → validator (`Aadee`) → preview cache/DB → transactional Replace/Update via `ImportRepository` (`Soumya`) → import history logging → post-commit graph refresh (`Aadee`). |
+| **CREATE** | `backend/app/services/recovery_service.py` | Bridges simulation output (from `SimulationService` or persisted `DisruptionEvent`) + active DB/graph context into `run_recovery_engine()` (`Team 2`) and persists plans via `RecoveryRepository`. |
+| **CREATE** | `backend/app/api/routes/imports.py` | Implement FastAPI endpoints:<br>• `POST /api/import/upload`<br>• `POST /api/import/validate`<br>• `GET /api/import/{import_id}/preview`<br>• `POST /api/import/{import_id}/execute`<br>• `GET /api/import/history`<br>• `GET /api/import/{import_id}/errors` |
+| **CREATE** | `backend/app/api/routes/recovery.py` | Implement recovery endpoints (e.g. `POST /api/recovery/recommend` and `GET /api/recovery/plans/{plan_id}` / `/api/v1/recovery/...` as agreed Days 1–2). |
+| **CREATE** | `docs/api-reference-sprint3.md` | Document new `/api/import/*` and `/api/recovery/*` request/response contracts. |
+| **MODIFY** | `backend/app/api/routes/__init__.py` & `backend/app/api/__init__.py` | Register `imports_router` and `recovery_router` onto `api_router` (`/api` prefix). |
+| **MODIFY** | `backend/app/schemas/__init__.py` & `backend/app/services/__init__.py` | Re-export Sprint 3 schemas and services. |
+| **MODIFY** | `backend/app/main.py` | Wire DB initialization/lifespan check cleanly (keeping `/health`, CORS, and Sprint 1/2 routes untouched). |
+| **MODIFY** | `backend/app/services/simulation_service.py` | Optional additive helper allowing simulations to run on the refreshed graph and feed directly into `RecoveryService` while keeping `POST /api/v1/simulation/disrupt` and `GET /api/v1/simulation/benchmark` response shapes unchanged. |
+
+---
+
+#### 8. PREETAM — Recovery Frontend Development
+- **Primary Deliverable:** Interactive Recovery Action Dashboard displaying scenario context, ranked recovery options, cost/delivery comparison, rationale, and empty/no-feasible states (`REC-08`).
+- **Depends On:** Ansh (Recovery API schema), Sonal (comparison fields & rationale structure).
+- **Hands Off To:** Anushka & Sumit (Recovery UI integration & E2E verification).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `frontend/src/app/recovery/page.tsx` | Next.js App Router entry for `/recovery` rendering `AppRoutes`. |
+| **CREATE** | `frontend/src/features/shared/types/recovery.ts` | TypeScript interfaces matching Ansh's `schemas/recovery.py`. |
+| **CREATE** | `frontend/src/features/recovery/recoverySchema.ts` | Zod schema for recovery trigger/parameter validation. |
+| **CREATE** | `frontend/src/features/recovery/services/recoveryApi.ts` | Axios calls to `/api/recovery/*` using `axiosInstance` + payload assertions. |
+| **CREATE** | `frontend/src/features/recovery/slices/recoverySlice.ts` | Redux Toolkit slice managing loading, error, active plan, ranked options, and selected comparison option. |
+| **CREATE** | `frontend/src/features/recovery/components/RecoveryOptionCard.tsx` | Option card showing rank, lever badge, feasibility status, estimated cost, and delivery impact. |
+| **CREATE** | `frontend/src/features/recovery/components/RecoveryComparisonTable.tsx` | Side-by-side comparison matrix across feasible vs rejected/infeasible options. |
+| **CREATE** | `frontend/src/features/recovery/components/RecoveryRationalePanel.tsx` | Explains scoring factors and feasibility constraint violations/reason codes. |
+| **CREATE** | `frontend/src/features/recovery/components/NoFeasibleState.tsx` | Explicit clear empty/no-feasible-option UI state when no option satisfies hard constraints. |
+| **CREATE** | `frontend/src/features/recovery/pages/RecoveryPage.tsx` | Main recovery command view combining disruption summary, trigger button, ranked cards, comparison table & rationale. |
+| **MODIFY** | `frontend/src/AppRoutes.tsx` | Add `/recovery` route → `<RecoveryPage />`. |
+| **MODIFY** | `frontend/next.config.ts` | Add `{ source: "/recovery", destination: "/" }` rewrite. |
+| **MODIFY** | `frontend/src/store.ts` | Register `recovery: recoveryReducer`. |
+| **MODIFY** | `frontend/src/features/shared/components/Sidebar.tsx` | Add `Recovery Options` nav item (`/recovery`). |
+| **MODIFY** | `frontend/src/features/simulation/pages/SimulationPage.tsx` | Add "Generate Recovery Options" handoff action/button passing active disruption context to Recovery flow. |
+
+---
+
+#### 9. DEEP — File-Import Frontend & Integration
+- **Primary Deliverable:** CSV/XLSX upload UI, validation preview, blocking vs warning feedback, Replace vs Update choice with confirmation modal, and import history (`IMP-06`, `IMP-07`).
+- **Depends On:** Ansh (Import API contracts), Divyanshu (supported file types & template specs), Aadee (preview error/warning format), Shanu (validation edge cases).
+- **Hands Off To:** Shanu & Sumit (Import UI verification & E2E demo).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `frontend/src/app/import/page.tsx` | Next.js App Router entry for `/import` rendering `AppRoutes`. |
+| **CREATE** | `frontend/src/features/shared/types/imports.ts` | TypeScript interfaces matching `schemas/imports.py`. |
+| **CREATE** | `frontend/src/features/imports/services/importApi.ts` | Multipart upload (`FormData`), `/validate`, `/preview`, `/execute`, `/history`, `/errors` calls via `axiosInstance`. |
+| **CREATE** | `frontend/src/features/imports/slices/importSlice.ts` | Redux Toolkit slice managing upload stage, preview rows, blocking errors, mode selection, execution status & history. |
+| **CREATE** | `frontend/src/features/imports/components/FileUploadDropzone.tsx` | `.csv` / `.xlsx` client extension + size validation and upload progress UI. |
+| **CREATE** | `frontend/src/features/imports/components/ImportPreviewTable.tsx` | Shows parsed counts (valid/invalid rows), blocking errors vs advisory warnings before execution. |
+| **CREATE** | `frontend/src/features/imports/components/ImportModeSelector.tsx` | Radio/card choice between `Update` (upsert preserving missing records) and `Replace` (scoped overwrite) with clear scope explanation. |
+| **CREATE** | `frontend/src/features/imports/components/ReplaceConfirmModal.tsx` | Mandatory explicit confirmation modal showing selected Replace scope before executing destructive replacement. |
+| **CREATE** | `frontend/src/features/imports/components/ImportHistoryList.tsx` | Displays past import runs (timestamp, mode, status, inserted/updated counts, expandable errors). |
+| **CREATE** | `frontend/src/features/imports/pages/ImportPage.tsx` | Step-by-step Import workflow page (`Upload → Validate & Preview → Mode & Confirm → Results & History`). |
+| **MODIFY** | `frontend/src/app/api/[...path]/route.ts` | **Critical fix:** Replace `await request.text()` with `await request.arrayBuffer()` (or stream) when forwarding non-JSON / `multipart/form-data` requests so `.xlsx` binary uploads are not corrupted by the Next.js proxy. |
+| **MODIFY** | `frontend/src/AppRoutes.tsx` | Add `/import` route → `<ImportPage />`. |
+| **MODIFY** | `frontend/next.config.ts` | Add `{ source: "/import", destination: "/" }` rewrite. |
+| **MODIFY** | `frontend/src/store.ts` | Register `imports: importReducer`. |
+| **MODIFY** | `frontend/src/features/shared/components/Sidebar.tsx` | Add `Data Import` nav item (`/import`). |
+
+---
+
+### TEAM 4 — QA, Testing & Delivery
+
+#### 10. ANUSHKA — Recovery Integration Testing & Acceptance Verification
+- **Primary Deliverable:** Integration and acceptance test suite proving `REC-01` through `REC-09` + Sprint 2 benchmark non-regression.
+- **Depends On:** Mishti, Kanak, Sonal, Ansh (contracts Day 2; live modules Days 6–12).
+- **Hands Off To:** Sumit (recovery pass/fail evidence for final sign-off).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `backend/tests/fixtures/recovery_scenarios.json` | Deterministic test fixtures for alternate sourcing, express freight, order prioritization, conflicting constraints, and zero-feasible-option cases. |
+| **CREATE** | `backend/tests/integration/test_recovery_pipeline.py` | Automated tests covering `REC-01..REC-09` (optimizer integration, hard constraint exclusion, ranking rationale, `< 3` feasible handling, FastAPI `/api/recovery/*` contract tests). |
+| **NO EDIT** | `backend/tests/test_simulation_engine.py`, `backend/tests/test_benchmark_8hr.py` | Run unchanged on Day 11 & Day 13 as Sprint 2 benchmark regression guard (`SUP-01`, `8h`, `PART-05`, `ORD-01/02`, `ΔT = +3.0h`). |
+
+---
+
+#### 11. SHANU — File-Import & Data-Validation Testing
+- **Primary Deliverable:** Comprehensive CSV/XLSX parser, validation, preview, Replace rollback, Update upsert, import history, and graph-isolation tests (`IMP-01` through `IMP-12`).
+- **Depends On:** Divyanshu, Aadee, Soumya, Ansh, Deep.
+- **Hands Off To:** Sumit (import QA report & test evidence).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `backend/tests/fixtures/imports/` (`valid_baseline.xlsx`, `valid_suppliers.csv`, `corrupt_file.xlsx`, `invalid_extension.txt`, `duplicate_ids.csv`, `broken_fk_orders.xlsx`, `replace_scope_subset.csv`, `update_upsert_delta.csv`) | Controlled import test matrix fixtures prepared Days 2–3. |
+| **CREATE** | `backend/tests/integration/test_import_workflow.py` | Integration & API tests covering `IMP-01..IMP-12`: upload validation, blocking errors block execution, scoped Replace + confirmation + transactional rollback on error, Update upsert preserves absent rows, history tracking, failed import does not mutate NetworkX graph. |
+
+---
+
+#### 12. SUMIT — End-to-End Testing & Release Verification
+- **Primary Deliverable:** Full E2E test suite (`upload → validate → preview → execute → DB → NetworkX graph refresh → simulation → recovery`), CI alignment, release checklist, and Sprint 3 sign-off evidence (`IMP-12`, Sprint 2 regression).
+- **Depends On:** All 11 team members.
+- **Hands Off To:** Product Owner / EPAM Mentors (final Sprint 3 demo & sign-off).
+
+| Action | File Path | What to Implement / Modify |
+|---|---|---|
+| **CREATE** | `backend/tests/e2e/test_sprint3_e2e.py` | Full integrated flow test: clean CSV/XLSX upload → preview → Replace/Update DB commit → NetworkX graph refresh → disruption simulation → OR-Tools recovery ranked options + coexistence check with Sprint 2 synthetic benchmark fixture. |
+| **CREATE** | `docs/SPRINT3_EVIDENCE.md` | Acceptance evidence table (`REC-01..09`, `IMP-01..12`), E2E test results, Sprint 2 benchmark regression output, and known limitations. |
+| **MODIFY** | `README.md` | Add Sprint 3 PostgreSQL setup, Alembic migration commands, CSV/XLSX import instructions, and Recovery endpoints. |
+| **MODIFY** | `render.yaml` | Add Render managed PostgreSQL (`databases:`) wired to `reflow-backend` via `DATABASE_URL` if deploying Sprint 3 to Render. |
+| **MODIFY** | `.github/workflows/ci.yml` | Add PostgreSQL service container (or configured DB test env) and run `pytest backend/tests -q` + `ruff check backend scripts` + Sprint 2 benchmark check. |
+
+---
+
+## 5. Summary: Phased Execution Sequence (14 Days)
+
+| Days | Active Milestone | Key Synchronization Checkpoint |
+|---|---|---|
+| **Days 1–2** | **Contract & Schema Freeze** | Soumya + Ansh freeze PostgreSQL ERD/repo APIs; Divyanshu + Aadee freeze CSV/XLSX headers; Mishti + Kanak + Sonal + Ansh freeze Recovery I/O schemas; QA prepares test fixtures. |
+| **Days 3–6** | **Core Parallel Build (`P0` Protected)** | Soumya builds tables/migrations; Divyanshu builds parser; Aadee builds validator; Mishti builds OR-Tools model (`P0`); Kanak builds feasibility rules; Sonal builds ranker on mocks; Ansh builds FastAPI skeletons; Preetam/Deep build UIs on mocks; Team 4 writes unit/integration suites. |
+| **Days 7–9** | **Module Integration** | Soumya repos → Ansh; Divyanshu → Aadee → graph refresh; Kanak + Mishti → Sonal (`run_recovery_engine`) → Ansh; Preetam & Deep switch from mocks to real FastAPI endpoints. |
+| **Days 10–12** | **End-to-End Integration & Defect Fixing** | Full workflow verified (`Import → DB → Graph → Simulation → Recovery → UI`); Replace rollback & no-feasible-option edge cases tested; Sprint 2 `SUP-01` benchmark verified unchanged (`Day 11`). |
+| **Days 13–14** | **Regression, Handover & Demo** | Full CI/pytest green, migration & API docs finalized (`docs/SPRINT3_EVIDENCE.md`, `README.md`), demo flow rehearsed and signed off. |
